@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Mon chrono</title>
+  <link rel="stylesheet" href="tokens.css">
+  <link rel="stylesheet" href="components.css">
+  <style>
+    body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: var(--space-4); }
+    main { width: min(100%, 32rem); text-align: center; }
+    main .card-body { display: flex; flex-direction: column; align-items: center; gap: var(--space-5); }
+    h1 { margin: 0; font-size: var(--text-3xl); }
+    .row { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: var(--space-2); }
+    .row .input { width: 6rem; }
+
+    /* La tortue mange les fraises jusqu'à la maison */
+    #scene { --avance: 0; --couleur: var(--color-success); --t: 3.5rem; align-self: stretch; display: flex; align-items: flex-end; gap: var(--space-1); padding-block: var(--space-8) var(--space-2); }
+    #chemin { position: relative; flex: 1; height: 5rem; }
+    #chemin::after {
+      content: ''; position: absolute; inset: auto 0 0; height: var(--space-3); border-radius: var(--radius-full);
+      background: linear-gradient(to right, var(--color-bg-muted) calc(var(--avance) * 100%), var(--couleur) 0);
+    }
+    .fraise, #tortue { position: absolute; bottom: var(--space-3); line-height: 1; }
+    .fraise { font-size: 1.25rem; translate: -50% 0; transition: opacity var(--duration-slow), scale var(--duration-slow) var(--ease-spring); }
+    .fraise.mangee { opacity: 0; scale: 2; }
+    #tortue { font-size: var(--t); width: var(--t); left: calc(var(--avance) * (100% - var(--t))); z-index: 1; transition: left 200ms linear; }
+    #tortue span { display: block; scale: -1 1; }  /* tête vers la maison */
+    .marche #tortue span { animation: pas 0.8s ease-in-out infinite alternate; }
+    @keyframes pas { from { rotate: -6deg; } to { rotate: 6deg; translate: 0 -4px; } }
+    #maison { font-size: 3.5rem; line-height: 1; margin-bottom: var(--space-3); }
+    #temps { font-size: clamp(3rem, 16vw, 5rem); font-weight: var(--font-bold); font-variant-numeric: tabular-nums; line-height: 1; }
+    #message { margin: 0; font-size: var(--text-2xl); font-weight: var(--font-semibold); }
+    .fini #scene { animation: rebond 1s var(--ease-spring) infinite; }
+    @keyframes rebond { 50% { transform: scale(1.04); } }
+    @media (prefers-reduced-motion: reduce) { .fini #scene, .marche #tortue span { animation: none; } }
+  </style>
+</head>
+<body>
+  <main class="card">
+    <div class="card-body">
+      <h1>⏳ Mon chrono</h1>
+
+      <div class="row" id="durees" role="group" aria-label="Durée de l'activité">
+        <button class="btn btn-secondary btn-lg" data-min="5">5 min</button>
+        <button class="btn btn-secondary btn-lg" data-min="10">10 min</button>
+        <button class="btn btn-secondary btn-lg" data-min="15">15 min</button>
+        <button class="btn btn-secondary btn-lg" data-min="30">30 min</button>
+        <input class="input" id="libre" type="number" min="1" max="180" placeholder="Autre" aria-label="Autre durée en minutes">
+      </div>
+
+      <div id="scene" aria-hidden="true">
+        <div id="chemin"><div id="tortue"><span>🐢</span></div></div>
+        <div id="maison">🏠</div>
+      </div>
+      <div id="temps" role="timer">05:00</div>
+      <p id="message" aria-live="polite">Prêt ?</p>
+
+      <div class="row">
+        <button class="btn btn-primary btn-xl" id="lancer">▶ Démarrer</button>
+        <button class="btn btn-ghost btn-xl" id="zero">↺ Recommencer</button>
+      </div>
+    </div>
+  </main>
+
+  <script>
+    const $ = (id) => document.getElementById(id);
+    let total = 5 * 60000;   // durée choisie (ms)
+    let reste = total;       // temps restant (ms)
+    let fin = 0;             // heure de fin quand le chrono tourne
+    let boucle = null;
+    let audio = null;
+
+    // 10 fraises = 10 morceaux de temps égaux
+    const fraises = Array.from({ length: 10 }, (_, i) => {
+      const f = document.createElement('div');
+      f.className = 'fraise';
+      f.textContent = '🍓';
+      f.style.left = `calc(${(i + 1) / 10} * (100% - var(--t)) + var(--t) / 2)`;
+      $('chemin').append(f);
+      return f;
+    });
+
+    function afficher() {
+      const part = reste / total;
+      const s = Math.ceil(reste / 1000);
+      $('temps').textContent = String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0');
+      $('scene').style.setProperty('--avance', 1 - part);
+      $('scene').style.setProperty('--couleur',
+        part > 0.5 ? 'var(--color-success)' : part > 0.2 ? 'var(--color-warning)' : 'var(--color-danger)');
+      const restantes = Math.ceil(part * 10 - 1e-9);
+      fraises.forEach((f, i) => f.classList.toggle('mangee', i < 10 - restantes));
+      document.body.classList.toggle('marche', boucle !== null);
+      $('lancer').textContent = boucle ? '⏸ Pause' : '▶ Démarrer';
+      document.body.classList.toggle('fini', reste === 0);
+
+      let msg = 'Prêt ?';
+      if (reste === 0) msg = '🎉 C\'est fini, bravo !';
+      else if (boucle) msg = restantes > 1 ? `Encore ${restantes} fraises 🍓` : '🏁 Dernière fraise !';
+      else if (reste < total) msg = '⏸ En pause';
+      // n'écrire que si le texte change (lecteurs d'écran)
+      if ($('message').textContent !== msg) $('message').textContent = msg;
+    }
+
+    function arreter() { clearInterval(boucle); boucle = null; }
+
+    function sonner() {
+      if (!audio) return;
+      [523, 659, 784, 1047].forEach((freq, i) => {
+        const osc = audio.createOscillator(), gain = audio.createGain();
+        const t = audio.currentTime + i * 0.25;
+        osc.frequency.value = freq;
+        gain.gain.setValueAtTime(0.2, t);
+        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.4);
+        osc.connect(gain).connect(audio.destination);
+        osc.start(t);
+        osc.stop(t + 0.4);
+      });
+    }
+
+    function tic() {
+      reste = Math.max(0, fin - Date.now());
+      if (reste === 0) { arreter(); sonner(); }
+      afficher();
+    }
+
+    function choisir(minutes) {
+      arreter();
+      total = reste = minutes * 60000;
+      document.querySelectorAll('[data-min]').forEach((b) => {
+        const actif = Number(b.dataset.min) === minutes;
+        b.classList.toggle('btn-primary', actif);
+        b.classList.toggle('btn-secondary', !actif);
+        b.setAttribute('aria-pressed', actif);
+      });
+      afficher();
+    }
+
+    $('durees').addEventListener('click', (e) => {
+      if (!e.target.dataset.min) return;
+      $('libre').value = '';
+      choisir(Number(e.target.dataset.min));
+    });
+
+    $('libre').addEventListener('input', (e) => {
+      const m = Math.min(180, Math.floor(Number(e.target.value)));
+      if (m >= 1) choisir(m);
+    });
+
+    $('lancer').addEventListener('click', () => {
+      if (boucle) {
+        reste = Math.max(0, fin - Date.now());
+        arreter();
+      } else {
+        audio ??= new AudioContext();  // créé sur un clic, sinon le navigateur bloque le son
+        audio.resume();
+        if (reste === 0) reste = total;
+        fin = Date.now() + reste;
+        boucle = setInterval(tic, 200);
+      }
+      afficher();
+    });
+
+    $('zero').addEventListener('click', () => { arreter(); reste = total; afficher(); });
+
+    choisir(5);
+  </script>
+</body>
+</html>
