@@ -2,7 +2,7 @@
 
 Un chronomètre visuel pour aider les enfants à voir le temps qu'il reste pour une activité.
 
-Une tortue marche vers sa maison 🏠 et mange des fraises 🍓 en chemin. Quand il n'y a plus de fraises, le temps est écoulé : pas besoin de savoir lire l'heure.
+Un animal (tortue par défaut) marche vers sa maison 🏠 et mange des fraises 🍓 en chemin. Quand il n'y a plus de fraises, le temps est écoulé : pas besoin de savoir lire l'heure.
 
 ## Fonctionnalités
 
@@ -10,7 +10,8 @@ Une tortue marche vers sa maison 🏠 et mange des fraises 🍓 en chemin. Quand
 - 10 fraises, soit 10 parts de temps égales
 - Chemin vert, puis orange à la moitié, puis rouge sur la fin
 - Temps restant affiché en grands chiffres, avec un message
-- Mélodie et animation à la fin
+- Choix de l'animal : tortue, lapin, escargot, chien, chat, hérisson ou dinosaure
+- Sonnerie et animation à la fin
 - Pause et remise à zéro
 - Mode sombre automatique
 

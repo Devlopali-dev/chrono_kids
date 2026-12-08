@@ -8,32 +8,34 @@
   <link rel="stylesheet" href="components.css">
   <style>
     body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: var(--space-4); }
-    main { width: min(100%, 32rem); text-align: center; }
+    main { width: min(100%, 64rem); text-align: center; }
     main .card-body { display: flex; flex-direction: column; align-items: center; gap: var(--space-5); }
     h1 { margin: 0; font-size: var(--text-3xl); }
     .row { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: var(--space-2); }
     .row .input { width: 6rem; }
 
-    /* La tortue mange les fraises jusqu'à la maison */
+    #animaux .btn { font-size: var(--text-2xl); }
+
+    /* L'animal mange les fraises jusqu'à la maison */
     #scene { --avance: 0; --couleur: var(--color-success); --t: 3.5rem; align-self: stretch; display: flex; align-items: flex-end; gap: var(--space-1); padding-block: var(--space-8) var(--space-2); }
     #chemin { position: relative; flex: 1; height: 5rem; }
     #chemin::after {
       content: ''; position: absolute; inset: auto 0 0; height: var(--space-3); border-radius: var(--radius-full);
       background: linear-gradient(to right, var(--color-bg-muted) calc(var(--avance) * 100%), var(--couleur) 0);
     }
-    .fraise, #tortue { position: absolute; bottom: var(--space-3); line-height: 1; }
+    .fraise, #animal { position: absolute; bottom: var(--space-3); line-height: 1; }
     .fraise { font-size: 1.25rem; translate: -50% 0; transition: opacity var(--duration-slow), scale var(--duration-slow) var(--ease-spring); }
     .fraise.mangee { opacity: 0; scale: 2; }
-    #tortue { font-size: var(--t); width: var(--t); left: calc(var(--avance) * (100% - var(--t))); z-index: 1; transition: left 200ms linear; }
-    #tortue span { display: block; scale: -1 1; }  /* tête vers la maison */
-    .marche #tortue span { animation: pas 0.8s ease-in-out infinite alternate; }
+    #animal { font-size: var(--t); width: var(--t); left: calc(var(--avance) * (100% - var(--t))); z-index: 1; transition: left 200ms linear; }
+    #animal span { display: block; scale: -1 1; }  /* tête vers la maison */
+    .marche #animal span { animation: pas 0.8s ease-in-out infinite alternate; }
     @keyframes pas { from { rotate: -6deg; } to { rotate: 6deg; translate: 0 -4px; } }
     #maison { font-size: 3.5rem; line-height: 1; margin-bottom: var(--space-3); }
     #temps { font-size: clamp(3rem, 16vw, 5rem); font-weight: var(--font-bold); font-variant-numeric: tabular-nums; line-height: 1; }
     #message { margin: 0; font-size: var(--text-2xl); font-weight: var(--font-semibold); }
     .fini #scene { animation: rebond 1s var(--ease-spring) infinite; }
     @keyframes rebond { 50% { transform: scale(1.04); } }
-    @media (prefers-reduced-motion: reduce) { .fini #scene, .marche #tortue span { animation: none; } }
+    @media (prefers-reduced-motion: reduce) { .fini #scene, .marche #animal span { animation: none; } }
   </style>
 </head>
 <body>
@@ -49,8 +51,18 @@
         <input class="input" id="libre" type="number" min="1" max="180" placeholder="Autre" aria-label="Autre durée en minutes">
       </div>
 
+      <div class="row" id="animaux" role="group" aria-label="Choisis ton animal">
+        <button class="btn btn-secondary btn-lg" data-animal="🐢" aria-label="Tortue">🐢</button>
+        <button class="btn btn-secondary btn-lg" data-animal="🐇" aria-label="Lapin">🐇</button>
+        <button class="btn btn-secondary btn-lg" data-animal="🐌" aria-label="Escargot">🐌</button>
+        <button class="btn btn-secondary btn-lg" data-animal="🐕" aria-label="Chien">🐕</button>
+        <button class="btn btn-secondary btn-lg" data-animal="🐈" aria-label="Chat">🐈</button>
+        <button class="btn btn-secondary btn-lg" data-animal="🦔" aria-label="Hérisson">🦔</button>
+        <button class="btn btn-secondary btn-lg" data-animal="🦖" aria-label="Dinosaure">🦖</button>
+      </div>
+
       <div id="scene" aria-hidden="true">
-        <div id="chemin"><div id="tortue"><span>🐢</span></div></div>
+        <div id="chemin"><div id="animal"><span>🐢</span></div></div>
         <div id="maison">🏠</div>
       </div>
       <div id="temps" role="timer">05:00</div>
@@ -70,6 +82,7 @@
     let fin = 0;             // heure de fin quand le chrono tourne
     let boucle = null;
     let audio = null;
+    let notes = [];          // notes de la sonnerie en cours
 
     // 10 fraises = 10 morceaux de temps égaux
     const fraises = Array.from({ length: 10 }, (_, i) => {
@@ -102,20 +115,31 @@
       if ($('message').textContent !== msg) $('message').textContent = msg;
     }
 
-    function arreter() { clearInterval(boucle); boucle = null; }
+    function arreter() {
+      clearInterval(boucle);
+      boucle = null;
+      notes.forEach((osc) => osc.stop());  // coupe aussi la sonnerie
+      notes = [];
+    }
 
+    // Petite fanfare jouée 3 fois
     function sonner() {
       if (!audio) return;
-      [523, 659, 784, 1047].forEach((freq, i) => {
-        const osc = audio.createOscillator(), gain = audio.createGain();
-        const t = audio.currentTime + i * 0.25;
-        osc.frequency.value = freq;
-        gain.gain.setValueAtTime(0.2, t);
-        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.4);
-        osc.connect(gain).connect(audio.destination);
-        osc.start(t);
-        osc.stop(t + 0.4);
-      });
+      const air = [523, 659, 784, 1047, 784, 1047];
+      for (let tour = 0; tour < 3; tour++) {
+        air.forEach((freq, i) => {
+          const osc = audio.createOscillator(), gain = audio.createGain();
+          const t = audio.currentTime + tour * 1.8 + i * 0.2;
+          osc.type = 'triangle';
+          osc.frequency.value = freq;
+          gain.gain.setValueAtTime(0.5, t);
+          gain.gain.exponentialRampToValueAtTime(0.001, t + 0.4);
+          osc.connect(gain).connect(audio.destination);
+          osc.start(t);
+          osc.stop(t + 0.4);
+          notes.push(osc);
+        });
+      }
     }
 
     function tic() {
@@ -136,6 +160,23 @@
       afficher();
     }
 
+    function choisirAnimal(animal) {
+      const boutons = [...document.querySelectorAll('[data-animal]')];
+      if (!boutons.some((b) => b.dataset.animal === animal)) animal = '🐢';
+      boutons.forEach((b) => {
+        const actif = b.dataset.animal === animal;
+        b.classList.toggle('btn-primary', actif);
+        b.classList.toggle('btn-secondary', !actif);
+        b.setAttribute('aria-pressed', actif);
+      });
+      $('animal').firstElementChild.textContent = animal;
+      localStorage.setItem('animal', animal);  // retrouvé à la prochaine visite
+    }
+
+    $('animaux').addEventListener('click', (e) => {
+      if (e.target.dataset.animal) choisirAnimal(e.target.dataset.animal);
+    });
+
     $('durees').addEventListener('click', (e) => {
       if (!e.target.dataset.min) return;
       $('libre').value = '';
@@ -154,6 +195,8 @@
       } else {
         audio ??= new AudioContext();  // créé sur un clic, sinon le navigateur bloque le son
         audio.resume();
+        // iPhone/iPad : sonner même avec le bouton silencieux
+        if (navigator.audioSession) navigator.audioSession.type = 'playback';
         if (reste === 0) reste = total;
         fin = Date.now() + reste;
         boucle = setInterval(tic, 200);
@@ -163,6 +206,7 @@
 
     $('zero').addEventListener('click', () => { arreter(); reste = total; afficher(); });
 
+    choisirAnimal(localStorage.getItem('animal'));
     choisir(5);
   </script>
 </body>
